@@ -35,11 +35,11 @@ account, merchant or amount appears anywhere in this repository.*
   is heading, a chart against your usual month, the three spending groups furthest from usual,
   every group with its own figure, the next recurring bill, and how fresh the bank data is.
 - **On click:** Monarch opens, or comes to the front if it is already open. Middle click fetches
-  fresh data now.
+  fresh data now. When you are signed out, the click signs you in instead (see below).
 
 ## What the colors mean
 
-![The five faces of the butterfly](docs/pupa-faces.png)
+![The faces of the butterfly](docs/pupa-faces.png)
 
 | On the bar | Meaning |
 |---|---|
@@ -47,7 +47,8 @@ account, merchant or amount appears anywhere in this repository.*
 | Amber butterfly | You are **over** your usual pace. Amber, never red: it is a nudge, not an alarm. |
 | Neutral butterfly (the bar's own color) | **Days 1–3 of a month**, the grace period: a single charge would decide the color, so the bar waits. The card still shows every figure and says "bar color from day 4". Also shown while there is no complete month of history to compare with. |
 | Greyed butterfly | The data is **more than 3 hours old** (Monarch could not be reached). The card says how old and why. |
-| Broken-link glyph | **Nothing trustworthy to show:** signed out, no data yet, or data older than 36 hours. Hover it to read why. |
+| Greyed butterfly with a key | **Signed out:** Monarch refused the session (it expired, or you signed out), or you have not signed in yet. **Click it to sign in.** The card keeps the last figures while they are under 36 hours old. |
+| Broken-link glyph | **Nothing trustworthy to show:** no data yet, data older than 36 hours, or a locked keyring. Hover it to read why. |
 
 Inside the card the same two colors mark each figure: green under usual, amber over. Nothing on
 the card is ever red. "Over" needs a margin: within $25 (or 0.5 % of your usual month, if that
@@ -107,7 +108,7 @@ few seconds; after that the bar reads its cache and asks Monarch at most once an
 
 **See it before you sign in.** After step 4, this paints an invented household on your bar for
 the current shell session (other scenes: `over`, `grace`, `stale`, `reconnect`, `new`,
-`signed-out`):
+`expired`, `signed-out`, `broken`):
 
 ```bash
 omarchy-shell io.github.nathankramm.pupa fixture "python3 ~/.config/omarchy/plugins/io.github.nathankramm.pupa/tools/demo.py under"
@@ -191,18 +192,28 @@ monarch-now --refresh      fetch now (at most once a minute)
 
 omarchy-shell io.github.nathankramm.pupa status     the widget's state as JSON (no amounts)
 omarchy-shell io.github.nathankramm.pupa refresh    same as a middle click
+omarchy-shell io.github.nathankramm.pupa signin     what a click does when signed out
 ```
 
 ## Troubleshooting
 
+**A greyed butterfly with a key.** Your Monarch session has ended (Monarch answered 401 or 403),
+or there is none yet. Click the butterfly, or the card's **Sign in** button: a terminal opens
+on `monarch-now login`, and that opens the sign-in browser window. Once you are signed in, the
+butterfly goes back to its colors at once, with no refresh needed. Running `monarch-now login`
+in any terminal does the same. How long a session lasts is up to Monarch. Only one sign-in runs
+at a time: clicking again while the sign-in window is open opens nothing (the butterfly blinks),
+and a second `monarch-now login` says a sign-in is already open.
+
+- The click is built into the widget, so there is nothing to add to your bar config. The
+  terminal is Omarchy's own floating one (the one *Update* uses). Off Omarchy, it is
+  `$TERMINAL`, then `xdg-terminal-exec`, `alacritty`, `ghostty` or `xterm`, whichever is found first.
+- Pupa never stores your Monarch, Apple or Google password, never signs in by itself, and does
+  not try a refused session again for six hours. There are no pop-ups or notifications: the
+  widget itself is the notice.
+
 **A broken-link glyph instead of a butterfly.** Hover it: the card says what is wrong.
 
-- *"Not signed in"* or *"Monarch signed this session out"*: your session has expired or was
-  never stored. Log in again:
-  ```bash
-  monarch-now login
-  ```
-  The butterfly comes back on the next tick. How long a session lasts is up to Monarch.
 - *"The keyring could not be read"*: your keyring is locked or not running. Unlock it (log in to
   your desktop session normally), then `monarch-now --refresh`.
 - *"Monarch could not be reached"* / *"Monarch's answer changed shape"*: a network problem, or

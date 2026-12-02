@@ -9,7 +9,9 @@
     stale        data four hours old: a greyed butterfly and a banner
     reconnect    an account that needs reconnecting in Monarch, and day-old bank data
     new          no complete month yet: a neutral butterfly, "no usual month yet"
-    signed-out   no session: the broken-link glyph and the sign-in hint
+    expired      Monarch signed the session out: a dimmed butterfly with a key, last figures kept
+    signed-out   no session and no data: the butterfly and key, a card with no figures
+    broken       data two days old: the broken-link glyph
 
 Every merchant, bill, account and amount comes from the test suite's synthetic fixture
 (engine/tests/t9_monarch_model.py), computed by the real model on a pinned clock (Oct 2025), so
@@ -34,15 +36,15 @@ sys.dont_write_bytecode = True
 import t9_monarch_model as fixture   # noqa: E402  (the synthetic household)
 from monarchnow import cli, model    # noqa: E402
 
-SCENES = ("under", "over", "grace", "stale", "reconnect", "new", "signed-out")
+SCENES = ("under", "over", "grace", "stale", "reconnect", "new", "expired", "signed-out", "broken")
 
 
 def scene(name):
     if name == "signed-out":
-        return model.broken_doc("Not signed in", cli.SIGN_IN_HINT)
+        return model.signed_out_doc(None, datetime.datetime(2025, 10, 12, 14, 0, tzinfo=fixture.TZ), "Not signed in", cli.CLICK_TO_SIGN_IN)
     day, month, hour = {"grace": (2, 10, 8), "new": (20, 1, 9)}.get(name, (12, 10, 14))
     now = datetime.datetime(2025, month, day, hour, 0, tzinfo=fixture.TZ)
-    age = 4 * 3600 + 300 if name == "stale" else 1800
+    age = {"stale": 4 * 3600 + 300, "broken": 50 * 3600}.get(name, 1800)
     snap = fixture.make_snapshot((2025, 1), now.date(), datetime.date(2024, 9, 1), now.timestamp() - age)
     if name != "reconnect":
         # the fixture's second account is a day behind and wants a reconnect: a scene of its own
@@ -55,7 +57,9 @@ def scene(name):
         row.update(id="demo-big", date=now.date().isoformat(), amount="-620.00", category_id="c-shop", category="Shopping",
                    group="Shopping", group_type="expense", tags=[], pending=False, hidden=False, account_id="a1")
         snap["transactions"].append(row)
-    return model.build_doc(snap, now, "Monarch could not be reached" if name == "stale" else "")
+    if name == "expired":
+        return model.signed_out_doc(snap, now, "Monarch signed this session out", cli.CLICK_TO_SIGN_IN)
+    return model.build_doc(snap, now, "Monarch could not be reached" if name in ("stale", "broken") else "")
 
 
 def main():

@@ -90,16 +90,21 @@ def write_state(state):
     write_json_private(state_path(), state)
 
 
-class Lock:
-    """`with Lock() as held:` — held is False when another run has it (serve the cache this tick)."""
+LOGIN_LOCK = "login.lock"     # bin/monarch-signin reads the same path: a click while it is held is a no-op
 
-    def __init__(self):
+
+class Lock:
+    """`with Lock() as held:` — held is False when another run has it (serve the cache this tick).
+    Lock(LOGIN_LOCK) is the sign-in's own: held for a whole `monarch-now login`, never by a tick."""
+
+    def __init__(self, name="lock"):
+        self.name = name
         self.fh = None
 
     def __enter__(self):
         try:
             _ensure(cache_dir())
-            fd = os.open(os.path.join(cache_dir(), "lock"), os.O_WRONLY | os.O_CREAT, 0o600)
+            fd = os.open(os.path.join(cache_dir(), self.name), os.O_WRONLY | os.O_CREAT, 0o600)
             os.fchmod(fd, 0o600)          # also for a lock file an older build created 0644
             self.fh = os.fdopen(fd, "w")
             fcntl.flock(self.fh, fcntl.LOCK_EX | fcntl.LOCK_NB)

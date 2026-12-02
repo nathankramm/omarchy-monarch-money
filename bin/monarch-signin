@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# monarch-signin: open a terminal running `monarch-now login`, the way a click on the signed-out
+# butterfly (stale_auth) and the card's "Sign in" button do.
+#
+#   monarch-signin [ENGINE]           ENGINE is the widget's faceExec (default ~/.local/bin/monarch-now)
+#   monarch-signin --print [ENGINE]   say which way it would go, and open nothing:
+#                                     "omarchy <command>" or "terminal <name> <command>"
+#   monarch-signin --busy             exit 0 when a sign-in is already in flight, 1 when not
+#
+# A sign-in in flight holds the engine's login lock (store.LOGIN_LOCK) for its whole life. While
+# it is held this opens nothing and exits 0: a second click is a no-op, not a second browser.
+#
+#   1. Omarchy's own helper, the one its update and setup widgets use: a floating, themed
+#      terminal that waits for a key at the end, so "Signed in." can be read.
+#   2. Otherwise a terminal: $TERMINAL, xdg-terminal-exec, alacritty, ghostty, xterm (the first
+#      found), running the same command followed by the same wait.
+# Nothing is retried and nothing is stored here: the login itself is monarch-now's, and it tells
+# the bar to refresh when it succeeds.
+set -euo pipefail
+LOCK="${XDG_CACHE_HOME:-$HOME/.cache}/monarch-now/login.lock"
+busy() {        # only an existing lock is tried, so this never creates a file in the private cache
+  local rc=0
+  [[ -e $LOCK ]] || return 1
+  flock -n -E 75 "$LOCK" true || rc=$?
+  (( rc == 75 ))
+}
+if [[ ${1:-} == "--busy" ]]; then busy; exit; fi
+busy && exit 0
+print=0
+if [[ ${1:-} == "--print" ]]; then print=1; shift; fi
+cmd="${1:-~/.local/bin/monarch-now} login"
+
+if command -v omarchy-launch-floating-terminal-with-presentation >/dev/null 2>&1; then
+  if (( print )); then printf 'omarchy %s\n' "$cmd"; exit 0; fi
+  exec omarchy-launch-floating-terminal-with-presentation "$cmd"
+fi
+
+for term in ${TERMINAL:-} xdg-terminal-exec alacritty ghostty xterm; do
+  if command -v "$term" >/dev/null 2>&1; then
+    if (( print )); then printf 'terminal %s %s\n' "$term" "$cmd"; exit 0; fi
+    exec "$term" -e bash -lc "$cmd; echo; read -rsn1 -p 'Press any key to close.'"
+  fi
+done
+echo "monarch-signin: no terminal found; run \`monarch-now login\` in one." >&2
+exit 1

@@ -102,6 +102,12 @@ def browser_login(out=sys.stdout):
         out.write("monarch-now login: no Chrome or Chromium found (looked for %s).\n"
                   "Install one, or set MONARCH_NOW_BROWSER to a Chromium-family browser.\n" % ", ".join(BROWSERS))
         return 1
+    # One sign-in at a time: a second click on the bar, or a second `monarch-now login`, while a
+    # window is open would start a second browser. The lock lives as long as this process.
+    login_lock = store.Lock(store.LOGIN_LOCK)
+    if not login_lock.__enter__():
+        out.write("A sign-in is already open in another window (it may be behind this one). Nothing was started.\n")
+        return 1
     runtime = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
     profile = tempfile.mkdtemp(prefix="monarch-now-login-", dir=runtime)
     os.chmod(profile, 0o700)
@@ -203,6 +209,7 @@ def browser_login(out=sys.stdout):
                 except subprocess.TimeoutExpired:
                     proc.kill()
         shutil.rmtree(profile, ignore_errors=True)
+        login_lock.__exit__(None, None, None)
 
 
 def poke_bar():

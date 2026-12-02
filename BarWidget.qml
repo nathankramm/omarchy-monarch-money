@@ -11,10 +11,11 @@ import qs.Ui
 //   amber   it is ahead
 //   plain   days 1-3 of a month (the grace period), or no complete month to compare with yet
 //   grey    the data is more than about three hours old
-//   a broken-link glyph   the feed is broken (signed out, no data, engine silent)
+//   grey, with a key   signed out (Monarch refused the session, or there is none): a click signs in
+//   a broken-link glyph   the feed is broken (no data, unreadable keyring, engine silent)
 //
-// Hover opens the card (HoverCard.qml); a click opens or focuses the Monarch web app; a middle
-// click asks the engine to fetch now.
+// Hover opens the card (HoverCard.qml); a click opens or focuses the Monarch web app, or, signed
+// out, opens a terminal on `monarch-now login`; a middle click asks the engine to fetch now.
 //
 // THE PAINTER RULE: the engine formats, the painter paints. This file and HoverCard.qml compute
 // nothing and build no text. The engine, `monarch-now`, prints one JSON line with the glyph, the
@@ -49,7 +50,7 @@ BarWidget {
   readonly property bool hoverCardMode: faceHover === "card"
 
   // ---- the engine's last answer
-  property string faceState: "pending"   // pending | good | over | plain | stale | broken
+  property string faceState: "pending"   // pending | good | over | plain | stale | stale_auth | broken
   property string faceText: ""
   property string faceTooltip: ""
   property var faceCard: null
@@ -60,7 +61,7 @@ BarWidget {
   property string fixtureExec: ""
   readonly property string activeExec: fixtureExec !== "" ? fixtureExec : faceExec
 
-  readonly property var liveStates: ["good", "over", "plain", "stale"]
+  readonly property var liveStates: ["good", "over", "plain", "stale", "stale_auth"]
   readonly property bool faceLive: liveStates.indexOf(faceState) !== -1 && faceText.trim() !== ""
   readonly property string faceShown: faceLive ? faceText : brokenGlyph
 
@@ -86,7 +87,8 @@ BarWidget {
     }
     var state = doc.face.state
     var card = doc.card && typeof doc.card === "object" ? doc.card : null
-    if (root.liveStates.indexOf(state) !== -1 && typeof doc.text === "string" && doc.text.trim() !== "" && card && card.hero) {
+    // stale_auth may come without figures (none yet, or too old): its card need not have a hero.
+    if (root.liveStates.indexOf(state) !== -1 && typeof doc.text === "string" && doc.text.trim() !== "" && card && (card.hero || state === "stale_auth")) {
       root.faceState = state
       root.faceText = doc.text
     } else {
@@ -189,6 +191,40 @@ BarWidget {
     if (root.bar) root.bar.run(root.openCommand)
   }
 
+  // ---- signed out (stale_auth): the click opens a terminal on `monarch-now login` instead.
+  //      bin/monarch-signin picks the terminal. Nothing retries: the login pokes the bar itself.
+  //      ONE SIGN-IN AT A TIME: a click while one is in flight is a no-op, and the butterfly
+  //      blinks to say so. In flight = clicked less than 5 s ago (the terminal is still starting)
+  //      or `monarch-signin --busy` says the login holds its lock (asked every 2 s, only then).
+  //      bin/monarch-signin and the login itself refuse a second one too; this is the cue.
+  function shellQuote(s) { return "'" + String(s).replace(/'/g, "'\\''") + "'" }
+  readonly property string signInPath: String(Qt.resolvedUrl("bin/monarch-signin")).replace(/^file:\/\//, "")
+  readonly property string signInCommand: root.shellQuote(root.signInPath) + " " + root.shellQuote(root.faceExec)
+  property bool signInBusy: false
+  property bool signInNudge: false
+  function signIn() {
+    root.closeHoverCard()
+    if (root.signInBusy) { root.signInNudge = true; nudgeTimer.restart(); return }
+    if (!root.bar) return
+    root.bar.run(root.signInCommand)
+    root.signInBusy = true
+    signInGrace.restart()
+  }
+  Timer { id: nudgeTimer; interval: 260; onTriggered: root.signInNudge = false }
+  Timer { id: signInGrace; interval: 5000 }
+  Timer {
+    interval: 2000
+    repeat: true
+    running: root.signInBusy
+    onTriggered: if (!busyProc.running) busyProc.running = true
+  }
+  Process {
+    id: busyProc
+    command: [root.signInPath, "--busy"]
+    onExited: function(code) { if (code !== 0 && !signInGrace.running) root.signInBusy = false }
+  }
+  function primaryAction() { if (root.faceState === "stale_auth") root.signIn(); else root.openMonarch() }
+
   // ---- the hover card. A passive overlay with no focus grab, so this widget owns its life:
   //        open  after 250 ms of the button hovered;
   //        stay  while the button or the card is hovered;
@@ -240,19 +276,21 @@ BarWidget {
       host: root
       foreground: Color.popups.text
       fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
-      onOpenRequested: root.openMonarch()
+      onOpenRequested: root.primaryAction()
     }
   }
 
   //   omarchy-shell io.github.nathankramm.pupa status | jq
   //   omarchy-shell io.github.nathankramm.pupa refresh
   //   omarchy-shell io.github.nathankramm.pupa open                      # what a click does
+  //   omarchy-shell io.github.nathankramm.pupa signin                    # what a click does, signed out
   //   omarchy-shell io.github.nathankramm.pupa hovercard open|close      # screenshot aid
   //   omarchy-shell io.github.nathankramm.pupa fixture '<command>'       # session only; `off` restores
   IpcHandler {
     target: "io.github.nathankramm.pupa"
     function refresh(): void { root.broadcast("refresh") }
     function open(): void { root.openMonarch() }
+    function signin(): void { root.signIn() }
     function status(): string { return root.statusJson() }
     function hovercard(on: string): void {
       if (on === "open") { hoverPopup.open = true; root.hoverState = "forced" }
@@ -293,7 +331,9 @@ BarWidget {
       } : null,
       card_width: hoverPopup.contentWidth,
       card_height: hoverPopup.contentHeight,
-      open_command: root.openCommand
+      open_command: root.openCommand,
+      signin_command: root.signInCommand,
+      signin_busy: root.signInBusy
     })
   }
 
@@ -308,14 +348,15 @@ BarWidget {
     keepSpace: true
     hasVisualContent: text !== ""
     foreground: root.faceColor
-    // Grey = stale. The glyph stays a butterfly; the card says how old the data is.
-    dimmed: root.faceState === "stale"
+    // Grey = stale, or signed out (the engine adds the key). The card says which. A refused
+    // second sign-in click lifts the grey for a blink.
+    dimmed: (root.faceState === "stale" || root.faceState === "stale_auth") && !root.signInNudge
     // With the card the plain tooltip steps aside; "text" shows the engine's fallback text.
     tooltipText: root.hoverCardMode ? "" : root.faceTooltip
 
     onPressed: function(b) {
       if (b === Qt.MiddleButton) root.refresh()
-      else if (b === Qt.LeftButton) root.openMonarch()
+      else if (b === Qt.LeftButton) root.primaryAction()
     }
   }
 }

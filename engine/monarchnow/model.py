@@ -44,8 +44,11 @@ from . import fmt, groups
 GLYPH = "\U000f1589"          # nf-md-butterfly: a generic butterfly from Nerd Fonts' Material Design
                               # set, not Monarch Money's logo. 8-digit escape on purpose.
 BROKEN_GLYPH = "\U000f0338"   # nf-md-link_off: the feed is broken. Never a butterfly.
+KEY_GLYPH = "\U000f0306"      # nf-md-key: beside a dimmed butterfly, "signed out: click to sign in"
+SIGNED_OUT_TEXT = GLYPH + " " + KEY_GLYPH   # a full space: icon glyphs overhang, and a thin one left them touching
 assert (len(GLYPH), ord(GLYPH)) == (1, 0xF1589), "GLYPH is not U+F1589"
 assert (len(BROKEN_GLYPH), ord(BROKEN_GLYPH)) == (1, 0xF0338), "BROKEN_GLYPH is not U+F0338"
+assert (len(KEY_GLYPH), ord(KEY_GLYPH)) == (1, 0xF0306), "KEY_GLYPH is not U+F0306"
 
 STALE_AFTER = 3 * 3600        # data older than this: the butterfly goes grey
 BROKEN_AFTER = 36 * 3600      # older than this it is not "this month's spending" any more
@@ -66,6 +69,7 @@ CHART_PAD = Decimal("0.08")
 PACE_GRACE_DAYS = 3           # days 1..N of a month: the butterfly stays neutral (config: pace_grace_days)
 
 OPEN_TEXT = "Open Monarch"    # the card's one control; the widget runs bin/monarch-open
+SIGN_IN_TEXT = "Sign in"      # the same control in stale_auth; the widget runs bin/monarch-signin
 
 ZERO = Decimal("0")
 
@@ -470,6 +474,23 @@ def broken_doc(reason, hint=""):
             "chips_label": "", "chips": [], "groups": [], "footer": None, "open_text": OPEN_TEXT, "unmapped": []}
     return {"v": 1, "text": BROKEN_GLYPH, "face": {"state": "broken", "reason": reason},
             "tooltip": tooltip_text(card, "broken"), "card": card}
+
+
+def signed_out_doc(snapshot, now, problem, hint, grace_days=PACE_GRACE_DAYS, settings=None):
+    """stale_auth: Monarch refused the session, or there is none. Chosen by cause, not by age:
+    a dimmed butterfly with a key, and a click signs in. The card keeps the last figures while
+    they are no older than BROKEN_AFTER; past that, or with no data at all, it has none."""
+    age = now.timestamp() - snapshot["fetched_at"] if snapshot else None
+    if age is None or age > BROKEN_AFTER:
+        banner = problem if age is None else "%s; the last data is %s old" % (problem, fmt.age_text(age))
+        card = broken_doc(banner, hint)["card"]
+    else:
+        card, _ = build_card(snapshot, now, grace_days, settings)
+        card["banner_text"] = "%s; showing data from %s ago" % (problem, fmt.age_text(age))
+        card["hint_text"] = hint
+    card["open_text"] = SIGN_IN_TEXT
+    return {"v": 1, "text": SIGNED_OUT_TEXT, "face": {"state": "stale_auth", "reason": card["banner_text"]},
+            "tooltip": tooltip_text(card, "stale_auth"), "card": card}
 
 
 def build_doc(snapshot, now, problem="", grace_days=PACE_GRACE_DAYS, settings=None):

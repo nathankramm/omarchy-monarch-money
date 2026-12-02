@@ -9,11 +9,15 @@
 # a pinned clock, Oct 12, 2025). Nothing real is read or written.
 #
 # What it holds:
-#   face states   live (good/over), plain, stale, broken (no session; refused session; no data;
-#                 data too old; unreadable keyring; corrupt cache), and EMPTY OUTPUT: a crash
-#                 inside the tick prints nothing at all, and so does a launcher without its venv
-#   never plausible  the butterfly is on stdout only for live and stale; every broken path carries
-#                 the broken glyph or nothing
+#   face states   live (good/over), plain, stale, stale_auth (no session, logout, refused session:
+#                 a 401 at any data age, figures kept to 36 h, then none; a sign-in goes live on
+#                 the next tick), broken (no data; data too old; unreadable keyring; corrupt
+#                 cache), and EMPTY OUTPUT: a crash inside the tick prints nothing at all, and
+#                 so does a launcher without its venv
+#   never plausible  the butterfly is on stdout only for live, stale and stale_auth; every broken
+#                 path carries the broken glyph or nothing
+#   one sign-in   a login while another holds the login lock starts nothing and says so; the
+#                 login lock never stops a tick from fetching
 #   fetch gates   at most hourly; a failure retried after 10 min, a refused session after 6 h;
 #                 --refresh fetches now but not twice within 60 s; a held lock means no fetch
 #   files         cache dir 0700, snapshot/state/lock/log 0600
@@ -121,6 +125,14 @@ def check(engine_dir, launcher):
     def face(doc):
         return doc["face"]["state"]
 
+    def signed_out(doc, figures):
+        """stale_auth as the bar must get it: butterfly + key, the button signs in, the hint says
+        how, and the card's figures present or absent as asked."""
+        c = doc["card"]
+        return (face(doc) == "stale_auth" and doc["text"] == w.model.GLYPH + " " + w.model.KEY_GLYPH
+                and c["open_text"] == "Sign in" and "Click the butterfly to sign in" in c["hint_text"]
+                and "monarch-now login" in doc["tooltip"] and (c["hero"] is not None) == figures)
+
     t0 = datetime.datetime(2025, 10, 12, 14, 0, tzinfo=TZ)
 
     def later(**kw):
@@ -182,12 +194,12 @@ def check(engine_dir, launcher):
     need("$" not in log and not leaks and not names, "the log leaks: dollar=%s amounts=%d names=%r" % ("$" in log, len(leaks), names))
     w.close()
 
-    # ---- 7. no session: broken, with the sign-in hint, and no hammering of the keyring
+    # ---- 7. no session: stale_auth without figures, and no hammering of the keyring
     w = World()
     w.session = None
     doc = w.tick(t0)
-    need(face(doc) == "broken" and doc["text"] == w.model.BROKEN_GLYPH, "no session must be broken")
-    need("Not signed in" in doc["card"]["banner_text"] and "monarch-now login" in doc["card"]["hint_text"] and "monarch-now login" in doc["tooltip"], "no session must say how to sign in")
+    need(signed_out(doc, figures=False), "no session must be stale_auth with no figures: %r" % face(doc))
+    need(doc["card"]["banner_text"] == "Not signed in", "no session and no data must say so, and claim no data age: %r" % doc["card"]["banner_text"])
     w.tick(later(minutes=5))
     w.tick(later(hours=5))
     need(w.lookups == 1 and w.fetches == 0, "no session: the keyring must not be asked every tick (asked %d)" % w.lookups)
@@ -198,29 +210,56 @@ def check(engine_dir, launcher):
     st.pop("last_attempt", None)
     w.store.write_state(st)
     doc = w.tick(later(hours=5, minutes=1))
-    need(w.fetches == 1 and face(doc) in ("good", "over"), "after a sign-in the next tick must fetch and go live")
-    # ---- 8. a refused session: still live while fresh, hint shown, not retried for 6 h
+    need(w.fetches == 1 and face(doc) in ("good", "over") and doc["text"] == w.model.GLYPH and doc["card"]["open_text"] == "Open Monarch",
+         "after a sign-in the next tick must fetch and go live")
+    # ---- 8. a refused session (401): stale_auth at once, figures kept to 36 h, not retried for 6 h
     w.fail = "auth"
     b = later(hours=5, minutes=1)
     doc = w.tick(b + datetime.timedelta(minutes=61))
-    need(w.fetches == 2 and "signed this session out" in doc["card"]["banner_text"] and "monarch-now login" in doc["card"]["hint_text"], "a refused session must be said, with the hint")
-    w.tick(b + datetime.timedelta(hours=3))
+    need(w.fetches == 2 and signed_out(doc, figures=True), "a 401 behind fresh data must be stale_auth with the figures: %r" % face(doc))
+    need("signed this session out" in doc["card"]["banner_text"], "a refused session must be said: %r" % doc["card"]["banner_text"])
+    doc = w.tick(b + datetime.timedelta(hours=3))
+    need(signed_out(doc, figures=True), "a refused session must stay stale_auth, not plain stale, past 3 h: %r" % face(doc))
     w.tick(b + datetime.timedelta(hours=6))
     need(w.fetches == 2, "a refused session must not be retried inside 6 h (fetched %d)" % w.fetches)
     w.tick(b + datetime.timedelta(hours=7, minutes=10))
     need(w.fetches == 3, "a refused session is retried after 6 h")
+    doc = w.tick(b + datetime.timedelta(hours=37))
+    need(signed_out(doc, figures=False) and "old" in doc["card"]["banner_text"], "signed out past 36 h: the key and no figures: %r" % face(doc))
+    # a sign-in (login.py clears the error and the attempt) and the very next tick is live again
+    st = w.store.read_state()
+    st.pop("last_error", None)
+    st.pop("last_attempt", None)
+    w.store.write_state(st)
+    w.fail = None
+    doc = w.tick(b + datetime.timedelta(hours=37, minutes=1))
+    need(w.fetches == 5 and face(doc) in ("good", "over") and doc["text"] == w.model.GLYPH, "after a sign-in the next tick must go live: %r" % face(doc))
+    # a 403 is the same refusal (through the adapter's own classifier)
+    class Http403(Exception):
+        code = 403
+
+    def refuse_403(*a):
+        raise w.adapter._classify(Http403())
+    w.adapter.fetch_snapshot = refuse_403
+    doc = w.tick(b + datetime.timedelta(hours=40), force=True)
+    need(signed_out(doc, figures=True), "a 403 must be stale_auth too: %r" % face(doc))
+    # logout is signed out too
+    w.secret.clear = lambda: None
+    w.cli.main(["logout"])
+    doc = w.tick(b + datetime.timedelta(hours=40, minutes=5))
+    need(signed_out(doc, figures=True), "after logout the face must be stale_auth: %r" % face(doc))
     w.close()
 
     # ---- 9. a refused session with no data at all, an unreadable keyring, a corrupt cache
     w = World()
     w.fail = "auth"
     doc = w.tick(t0)
-    need(face(doc) == "broken" and "signed this session out" in doc["card"]["banner_text"] and "monarch-now login" in doc["card"]["hint_text"], "refused with no data must be broken with the hint")
+    need(signed_out(doc, figures=False) and "signed this session out" in doc["card"]["banner_text"], "refused with no data must be stale_auth with no figures: %r" % face(doc))
     w.close()
     w = World()
     w.keyring_broken = True
     doc = w.tick(t0)
-    need(face(doc) == "broken" and "keyring" in doc["card"]["banner_text"], "an unreadable keyring must be broken and named")
+    need(face(doc) == "broken" and "keyring" in doc["card"]["banner_text"] and doc["card"]["open_text"] == "Open Monarch", "an unreadable keyring must be broken and named (a sign-in would not fix it)")
     w.close()
     w = World()
     w.tick(t0)
@@ -229,6 +268,25 @@ def check(engine_dir, launcher):
     w.fail = "network"
     doc = w.tick(later(minutes=5))
     need(face(doc) == "broken" and doc["text"] == w.model.BROKEN_GLYPH, "a corrupt cache must be broken, never a butterfly")
+    w.close()
+
+    # ---- 11b. one sign-in at a time. The browser is /usr/bin/true: whatever is launched exits at
+    #      once, so a login that gets past the lock ends "closed before a session appeared".
+    import io
+    w = World()
+    login = importlib.import_module("monarchnow.login")
+    os.environ["MONARCH_NOW_BROWSER"] = "true"
+    with w.store.Lock(w.store.LOGIN_LOCK) as held:
+        out = io.StringIO()
+        rc = login.browser_login(out)
+        need(held and rc == 1 and "already open" in out.getvalue() and "opening" not in out.getvalue(),
+             "a second sign-in must start nothing and say so: %r" % out.getvalue())
+        doc = w.tick(t0)
+        need(w.fetches == 1 and face(doc) in ("good", "over"), "a sign-in in flight must not stop a tick fetching")
+    out = io.StringIO()
+    login.browser_login(out)
+    need("already open" not in out.getvalue() and "opening" in out.getvalue(), "with no sign-in in flight, a login must start: %r" % out.getvalue())
+    del os.environ["MONARCH_NOW_BROWSER"]
     w.close()
 
     # ---- 12. THE GRACE PERIOD, through the real tick and the real config file
@@ -437,7 +495,17 @@ MUTANTS = [
     ("the lock is ignored", "cli.py", "            if held:\n                fresh = try_fetch(state, now)", "            if True:\n                fresh = try_fetch(state, now)"),
     ("no data paints an empty live card", "cli.py", "    if snapshot is None:\n        why = problem", "    if False:\n        why = problem"),
     ("the failure is not said on the card", "cli.py", '    doc = model.build_doc(snapshot, now, problem, cfg["pace_grace_days"], cfg["settings"])', '    doc = model.build_doc(snapshot, now, "", cfg["pace_grace_days"], cfg["settings"])'),
-    ("no sign-in hint", "cli.py", '        doc["card"]["hint_text"] = SIGN_IN_HINT\n', '        pass\n'),
+    ("no sign-in hint", "model.py", '        card["hint_text"] = hint\n', '        pass\n'),
+    ("stale_auth: a 401 falls into the generic stale bucket", "cli.py", '    if state.get("last_error") in SIGNED_OUT:\n        return model.signed_out_doc(', '    if False:\n        return model.signed_out_doc('),
+    ("stale_auth: only a 401, not a missing session", "cli.py", 'SIGNED_OUT = ("auth", "no-session")', 'SIGNED_OUT = ("auth",)'),
+    ("stale_auth: no key on the bar", "model.py", 'SIGNED_OUT_TEXT = GLYPH + " " + KEY_GLYPH', 'SIGNED_OUT_TEXT = GLYPH'),
+    ("stale_auth: the key touches the butterfly", "model.py", 'SIGNED_OUT_TEXT = GLYPH + " " + KEY_GLYPH', 'SIGNED_OUT_TEXT = GLYPH + "\\u2009" + KEY_GLYPH'),
+    ("stale_auth: the card's button still opens Monarch", "model.py", '    card["open_text"] = SIGN_IN_TEXT\n', ''),
+    ("stale_auth: figures kept past 36 h", "model.py", "    if age is None or age > BROKEN_AFTER:\n        banner", "    if age is None:\n        banner"),
+    ("stale_auth: the figures dropped while fresh", "model.py", "    if age is None or age > BROKEN_AFTER:\n        banner", "    if True:\n        banner"),
+    ("login: no lock, a second click starts a second browser", "login.py", "    if not login_lock.__enter__():\n", "    if False:\n"),
+    ("login: the sign-in takes the fetch lock", "login.py", "    login_lock = store.Lock(store.LOGIN_LOCK)\n", "    login_lock = store.Lock()\n"),
+    ("a 403 is not a refused session", "adapter.py", "    if code in (401, 403):", "    if code == 401:"),
     ("a crash prints a traceback on the bar", "cli.py", '        if sys.argv[1:2] and sys.argv[1] in VERBS:', '        sys.stdout.write("Traceback: %s\\n" % e)\n        if sys.argv[1:2] and sys.argv[1] in VERBS:'),
     ("grace: ignored, the face is tinted on day 1", "model.py", "    if day is not None and day <= grace_days:\n        return \"plain\"", "    if False:\n        return \"plain\""),
     ("grace: off by one, day 3 is already tinted", "model.py", "    if day is not None and day <= grace_days:\n        return \"plain\"", "    if day is not None and day < grace_days:\n        return \"plain\""),

@@ -2,6 +2,27 @@
 
 All notable changes to Pupa are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Signed out is its own state
+- When Monarch refuses the session (401 or 403), or there is none, the bar shows a dimmed
+  butterfly with a key (`stale_auth`) instead of a tinted, grey or broken face. A click, or
+  the card's "Sign in" button, opens a terminal on `monarch-now login` (Omarchy's floating
+  terminal, else `$TERMINAL`, `xdg-terminal-exec`, `alacritty`, `ghostty`, `xterm`). The card
+  keeps the last figures while they are under 36 hours old. The next tick after a sign-in is
+  live again. Nothing to add to the bar config.
+- One sign-in at a time: while a sign-in window is open, another click opens nothing (the
+  butterfly blinks) and another `monarch-now login` says so. This lock is separate from the
+  fetch lock, so the bar keeps ticking during a sign-in.
+- Stale data, the broken-link glyph for a missing or old cache, and the keyring error are
+  unchanged.
+
+### Fixed
+- `monarch-now login`: Monarch's "verify you're human" check looped forever, because the
+  DevTools pipe marks the page as automated. Chrome now starts with
+  `--disable-blink-features=AutomationControlled`. Closing the window while it waits now ends the
+  login cleanly.
+
 ## v0.2.0 (2026-10-06)
 
 ### Breaking

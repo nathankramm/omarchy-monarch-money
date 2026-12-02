@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The two ways bin/monarch-open can go, and install-webapp.sh, with nothing real launched:
+# The two ways bin/monarch-open can go, install-webapp.sh, and the terminals bin/monarch-signin
+# can pick, with nothing real launched:
 # the Omarchy helpers, xdg-open and the web app installer are replaced by recorders on PATH,
 # HOME is a temp directory, and PATH holds nothing else of Omarchy's. No network, no browser,
 # and no web app is created for real.
@@ -30,7 +31,7 @@ chmod +x "$TMP"/bin/* "$TMP"/nohelper/*
 # The scripts under test see ONLY the recorders and these few tools: on Omarchy the real
 # helpers live in /usr/bin, and a test that reached them would launch a browser for real.
 mkdir -p "$TMP/sys"
-for tool in bash env sed head cat mkdir; do ln -s "$(command -v "$tool")" "$TMP/sys/$tool"; done
+for tool in bash env sed head cat mkdir flock true; do ln -s "$(command -v "$tool")" "$TMP/sys/$tool"; done
 BASE_PATH="$TMP/sys"
 run() { : >"$TMP/calls"; env -i HOME="$TMP/home" PATH="$1" "${@:2}" >"$TMP/out" 2>&1; echo $? >"$TMP/rc"; }
 calls() { cat "$TMP/calls"; }
@@ -77,6 +78,48 @@ rm -f "$TMP/home/.local/share/applications/Monarch.desktop"
 run "$TMP/nohelper:$BASE_PATH" "$ROOT/install-webapp.sh"
 check "install-webapp without Omarchy: exit 1" "$(cat "$TMP/rc")" "1"
 check "install-webapp without Omarchy: nothing created" "$(ls "$TMP/home/.local/share/applications")" ""
+
+# ---- 7. bin/monarch-signin: Omarchy's floating terminal first, then a terminal, then none
+SIGNIN="$ROOT/bin/monarch-signin"
+mkdir -p "$TMP/term" "$TMP/omterm"
+for tool in omarchy-launch-floating-terminal-with-presentation; do
+  printf '#!/usr/bin/env bash\nprintf "%%s" "%s" >>"%s/calls"; printf " %%s" "$@" >>"%s/calls"; echo >>"%s/calls"\n' "$tool" "$TMP" "$TMP" "$TMP" >"$TMP/omterm/$tool"
+done
+for tool in xdg-terminal-exec alacritty xterm; do
+  printf '#!/usr/bin/env bash\nprintf "%%s" "%s" >>"%s/calls"; printf " %%s" "$@" >>"%s/calls"; echo >>"%s/calls"\n' "$tool" "$TMP" "$TMP" "$TMP" >"$TMP/term/$tool"
+done
+chmod +x "$TMP"/term/* "$TMP"/omterm/*
+run "$TMP/omterm:$TMP/term:$BASE_PATH" "$SIGNIN" "/e/monarch-now"
+check "signin: Omarchy's floating terminal runs the engine's login" "$(calls)" "omarchy-launch-floating-terminal-with-presentation /e/monarch-now login"
+run "$TMP/omterm:$BASE_PATH" "$SIGNIN"
+check "signin: no engine named, the installed one" "$(calls)" "omarchy-launch-floating-terminal-with-presentation ~/.local/bin/monarch-now login"
+run "$TMP/term:$BASE_PATH" "$SIGNIN" --print "/e/monarch-now"
+check "signin without Omarchy: --print says xdg-terminal-exec, opens nothing" "$(cat "$TMP/out")|$(calls)" "terminal xdg-terminal-exec /e/monarch-now login|"
+run "$TMP/term:$BASE_PATH" "$SIGNIN" "/e/monarch-now"
+check "signin without Omarchy: the terminal runs the login and waits" "$(calls)" "xdg-terminal-exec -e bash -lc /e/monarch-now login; echo; read -rsn1 -p 'Press any key to close.'"
+: >"$TMP/calls"; env -i HOME="$TMP/home" PATH="$TMP/term:$BASE_PATH" TERMINAL=xterm "$SIGNIN" --print /e/monarch-now >"$TMP/out" 2>&1
+check "signin: \$TERMINAL comes before the fallbacks" "$(cat "$TMP/out")" "terminal xterm /e/monarch-now login"
+rm "$TMP/term/xdg-terminal-exec"
+run "$TMP/term:$BASE_PATH" "$SIGNIN" --print /e/monarch-now
+check "signin: no xdg-terminal-exec, alacritty" "$(cat "$TMP/out")" "terminal alacritty /e/monarch-now login"
+run "$BASE_PATH" "$SIGNIN" /e/monarch-now
+check "signin: no terminal at all, exit 1 and nothing run" "$(cat "$TMP/rc")|$(calls)" "1|"
+
+# ---- 8. a sign-in in flight holds the login lock: --busy says so, and a click opens nothing
+LK="$TMP/home/.cache/monarch-now/login.lock"
+run "$TMP/omterm:$BASE_PATH" "$SIGNIN" --busy
+check "busy: no lock file, not busy, and none created" "$(cat "$TMP/rc")|$(ls "$TMP/home/.cache/monarch-now" 2>/dev/null)" "1|"
+mkdir -p "$(dirname "$LK")"; : >"$LK"
+run "$TMP/omterm:$BASE_PATH" "$SIGNIN" --busy
+check "busy: a lock nobody holds, not busy" "$(cat "$TMP/rc")" "1"
+exec 8>"$LK"; flock -n 8
+run "$TMP/omterm:$BASE_PATH" "$SIGNIN" --busy
+check "busy: a held lock, busy" "$(cat "$TMP/rc")" "0"
+run "$TMP/omterm:$BASE_PATH" "$SIGNIN" /e/monarch-now
+check "busy: a click opens nothing and exits 0" "$(cat "$TMP/rc")|$(calls)" "0|"
+exec 8>&-
+run "$TMP/omterm:$BASE_PATH" "$SIGNIN" /e/monarch-now
+check "busy: let go, the next click signs in" "$(calls)" "omarchy-launch-floating-terminal-with-presentation /e/monarch-now login"
 
 echo
 if (( fails )); then echo "open test: $fails FAILED"; exit 1; fi

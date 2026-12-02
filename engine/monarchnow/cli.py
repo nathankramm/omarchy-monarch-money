@@ -15,7 +15,9 @@
 FACE STATES (the bar shows the glyph only, never a number)
     good / over / plain   a butterfly: data no older than 3 h (plain = no usual month yet)
     stale                 a butterfly, greyed: the data is 3 h to 36 h old
-    broken                a broken-link glyph: no session, no data, or data older than 36 h
+    stale_auth            a butterfly, greyed, with a key: Monarch refused the session (401/403) or
+                          there is none. A click signs in. The card keeps figures up to 36 h old
+    broken                a broken-link glyph: no data, data older than 36 h, an unreadable keyring
   The tick ALWAYS prints a document when it can say what is wrong; the widget treats no output,
   unparsable output or an unknown state as broken too. A butterfly is never painted over bad data.
 """
@@ -41,6 +43,8 @@ PROBLEM = {
     "no-session": "not signed in",
 }
 SIGN_IN_HINT = "Sign in: run `monarch-now login` in a terminal."
+CLICK_TO_SIGN_IN = "Click the butterfly to sign in, or run `monarch-now login` in a terminal."
+SIGNED_OUT = ("auth", "no-session")
 
 
 CONFIG_KEYS = ("pace_grace_days", "one_off_tag", "excluded_tags", "usual_since", "groups")
@@ -184,15 +188,15 @@ def tick(now, force=False):
                 if fresh is not None:
                     snapshot = fresh
     problem = PROBLEM.get(state.get("last_error") or "", "")
+    cfg = load_config()
+    if state.get("last_error") in SIGNED_OUT:
+        return model.signed_out_doc(snapshot, now, problem[0].upper() + problem[1:], CLICK_TO_SIGN_IN,
+                                    cfg["pace_grace_days"], cfg["settings"])
     if snapshot is None:
         why = problem or "no Monarch data yet"
-        hint = SIGN_IN_HINT if state.get("last_error") in ("auth", "no-session", None) else "It retries by itself; `monarch-now status` says more."
+        hint = SIGN_IN_HINT if state.get("last_error") is None else "It retries by itself; `monarch-now status` says more."
         return model.broken_doc(why[0].upper() + why[1:], hint)
-    cfg = load_config()
     doc = model.build_doc(snapshot, now, problem, cfg["pace_grace_days"], cfg["settings"])
-    if state.get("last_error") in ("auth", "no-session"):
-        doc["card"]["hint_text"] = SIGN_IN_HINT
-        doc["tooltip"] = model.tooltip_text(doc["card"], doc["face"]["state"])
     return doc
 
 
@@ -222,7 +226,7 @@ def cmd_status(now):
             len(base), (" (" + fmt.month_span(base[0], base[-1]) + ")") if base else "",
             ", none before %d-%02d (usual_since)" % settings.usual_since if settings.usual_since else ""))
         doc = model.build_doc(snapshot, now, PROBLEM.get(state.get("last_error") or "", ""), grace, settings)
-        lines.append("face           %s" % doc["face"]["state"])
+        lines.append("face           %s" % ("stale_auth" if state.get("last_error") in SIGNED_OUT else doc["face"]["state"]))
         lines.append("pace grace     %s (pace_grace_days in %s)" % (
             "off: color from day 1" if grace == 0 else "days 1-%d neutral, color from day %d" % (grace, grace + 1), store.config_path()))
         lines.append("left out       one-off tag %s; other excluded tags %s" % (
@@ -236,7 +240,7 @@ def cmd_status(now):
                 len(doc["card"]["unmapped"]), settings.grouping.catch_all, ", ".join(doc["card"]["unmapped"])))
     else:
         lines.append("last good data none")
-        lines.append("face           broken")
+        lines.append("face           %s" % ("stale_auth" if state.get("last_error") in SIGNED_OUT else "broken"))
     if state.get("last_attempt"):
         lines.append("last attempt   %s" % ago(now.timestamp() - state["last_attempt"]))
     detail = state.get("last_error_detail")
