@@ -121,7 +121,10 @@ def browser_login(out=sys.stdout):
         proc = subprocess.Popen(
             [chrome, "--user-data-dir=" + profile, "--remote-debugging-pipe", "--no-first-run",
              "--no-default-browser-check", "--password-store=basic", "--disable-sync",
-             "--class=monarch-now-login", "--new-window", URL],
+             "--class=monarch-now-login", "--new-window",
+             # --remote-debugging-pipe marks the page as automated (navigator.webdriver = true),
+             # and Monarch's "verify you're human" check then loops forever.
+             "--disable-blink-features=AutomationControlled", URL],
             preexec_fn=wire, pass_fds=(3, 4), stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         os.close(to_chrome_r)
@@ -146,6 +149,9 @@ def browser_login(out=sys.stdout):
                 cookies = _monarch_cookies(pipe)
             except RuntimeError:
                 continue
+            except OSError:                   # BrokenPipeError: the window closed during the sleep
+                out.write("The browser was closed before a session appeared. Nothing was stored.\n")
+                return 1
             if not all(k in cookies for k in REQUIRED):
                 continue
             pair = tuple(cookies[k] for k in REQUIRED)
