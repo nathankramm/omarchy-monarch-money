@@ -326,3 +326,5 @@ Built on [`monarchmoneycommunity`](https://pypi.org/project/monarchmoneycommunit
 community-maintained Monarch client, and on Omarchy's shell. The butterfly is the generic
 Material Design butterfly from Nerd Fonts, not Monarch Money's logo. Group swatches use the
 Okabe-Ito colorblind-safe palette.
+
+Releases on X: [@EpistoAI](https://x.com/EpistoAI)
