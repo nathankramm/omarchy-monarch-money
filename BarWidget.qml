@@ -248,13 +248,16 @@ BarWidget {
   }
   function closeHoverCard() { openTimer.stop(); closeTimer.stop(); hoverPopup.open = false; root.hoverState = "closed" }
 
-  Timer { id: openTimer; interval: 250; onTriggered: if (root.hoverWanted) { hoverPopup.open = true; root.hoverState = "open" } }
+  Timer { id: openTimer; interval: 250; onTriggered: if (root.hoverWanted) { hoverPopup.open = true; root.hoverState = hoverPopup.open ? "open" : "closed" } }
   Timer { id: closeTimer; interval: 300; onTriggered: if (!root.hoverWanted) root.closeHoverCard() }
   Connections {
     target: root.bar
     ignoreUnknownSignals: true
     function onActivePopoutChanged() {
-      if (hoverPopup.open && root.bar && root.bar.activePopout !== hoverPopup.coordinatorKey) root.closeHoverCard()
+      // Bar.requestPopout closes the old owner (whose release blanks activePopout) before naming
+      // the new one: null here is that hand-off passing through, not a takeover.
+      var active = root.bar ? root.bar.activePopout : null
+      if (hoverPopup.open && active && active !== hoverPopup.coordinatorKey) root.closeHoverCard()
     }
   }
 

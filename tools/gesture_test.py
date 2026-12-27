@@ -62,7 +62,7 @@ class Poller:
             s = status()
             row = [round(time.monotonic() - self.t0, 2), s.get("hover_state"), s.get("hover_open")]
             if self.also:
-                row.append(status(self.also).get("hover_state"))
+                row.append(status(self.also).get("hover_open"))
             self.rows.append(row)
             time.sleep(0.07)
 
@@ -168,9 +168,9 @@ def main():
     ok = p.rows[0][2] is True and p.rows[-1][2] is False
     detail = "this card %s" % p.states()
     if OTHER_TARGET:
-        other_states = [r[3] for r in p.rows]
-        ok = ok and "open" in other_states
-        detail += "; the %s card reached open: %s" % (OTHER_TARGET, "open" in other_states)
+        # the card itself (hover_open), not the status word, and still open at the end
+        ok = ok and p.rows[-1][3] is True
+        detail += "; the %s card open: ever %s, at the end %s" % (OTHER_TARGET, any(r[3] is True for r in p.rows), p.rows[-1][3])
     report(5, "move to another widget", ok, detail)
     vp(away, "sleep:0.8")
 

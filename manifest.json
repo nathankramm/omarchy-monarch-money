@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.nathankramm.pupa",
   "name": "Pupa",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "author": "nathankramm",
   "license": "MIT",
   "description": "Monarch Money in your bar: this month's spending pace against your usual month, as a butterfly. Read-only, unofficial.",

@@ -2,6 +2,12 @@
 
 All notable changes to Pupa are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## v0.3.1 (2026-12-26)
+
+### Fixed
+- Moving the pointer straight from another plugin's hover card to the butterfly often left Pupa's
+  card shut. It now opens.
+
 ## v0.3.0 (2026-12-26)
 
 Updating: `omarchy plugin update io.github.nathankramm.pupa`, then run `install.sh` again. The engine
