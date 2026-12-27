@@ -4,7 +4,7 @@
     tools/demo.py [SCENE]
 
     under        (default) day 12, spending under the usual pace: a green butterfly
-    over         day 12 with one large purchase: an amber butterfly
+    over         day 12 with one large purchase: a red butterfly
     grace        day 2: the grace period, a neutral butterfly, the card still has its figures
     stale        data four hours old: a greyed butterfly and a banner
     reconnect    an account that needs reconnecting in Monarch, and day-old bank data

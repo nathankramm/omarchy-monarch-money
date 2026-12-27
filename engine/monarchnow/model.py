@@ -27,11 +27,11 @@ PACE (the face's tint, the hero line)
       over  when diff >  tol,   under when diff < -tol,   else at
       tol   = whole(max(25, 0.5% of the usual month's total))
   The state is decided on the SHOWN whole-dollar figure, so the text and the tint cannot disagree.
-  Green = under or at; amber = over. Nothing on this card is red.
+  Green = under or at; red = over. Amber is only for warnings.
 
 THE GRACE PERIOD (in the first days of a month a single charge decides the color)
   On days 1..pace_grace_days of a month (default 3; 0 switches it off) the FACE is "plain": a
-  butterfly in the bar's own color, neither green nor amber. Only the face waits. The card is
+  butterfly in the bar's own color, neither green nor red. Only the face waits. The card is
   computed and tinted exactly as on any other day, and its note says from which day the bar
   takes a color, so the neutral butterfly cannot be read as "on pace".
       projection = whole(usual month's total) + diff              # sums of the shown figures

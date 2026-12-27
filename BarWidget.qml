@@ -4,11 +4,12 @@ import Quickshell
 import Quickshell.Io
 import qs.Commons
 import qs.Ui
+import "PaceColors.js" as PaceColors
 
 // Pupa: Monarch Money on the bar. One butterfly, never a number.
 //
 //   green   this month's spending is at or under a usual month's pace
-//   amber   it is ahead
+//   red     it is ahead
 //   plain   days 1-3 of a month (the grace period), or no complete month to compare with yet
 //   grey    the data is more than about three hours old
 //   grey, with a key   signed out (Monarch refused the session, or there is none): a click signs in
@@ -139,12 +140,15 @@ BarWidget {
   }
   onActiveExecChanged: Qt.callLater(function() { root.runEngine("") })
 
-  // ---- colors: the theme's green, and the theme's yellow for amber. Never red.
-  property string themeGreen: ""
+  // ---- colors: Pupa's own green and red (PaceColors.js), one pick for the bar and one for the card.
+  //      The theme's yellow is only for warnings: stale data, a failed check.
   property string themeYellow: ""
   readonly property color baseFg: root.bar ? root.bar.barForeground : Color.foreground
-  readonly property color goodColor: themeGreen !== "" ? themeGreen : Color.accent
-  readonly property color overColor: themeYellow !== "" ? themeYellow : "#d9a441"
+  readonly property color goodColor: PaceColors.pick("good", Color.popups.background)
+  readonly property color overColor: PaceColors.pick("over", Color.popups.background)
+  readonly property color barGoodColor: PaceColors.pick("good", Color.bar.background)
+  readonly property color barOverColor: PaceColors.pick("over", Color.bar.background)
+  readonly property color warnColor: themeYellow !== "" ? themeYellow : "#d9a441"
 
   function parseThemeColors(raw) {
     var lines = String(raw || "").split("\n")
@@ -153,7 +157,6 @@ BarWidget {
       var m = lines[i].match(/^\s*([A-Za-z0-9_-]+)\s*=\s*["']?(#[0-9A-Fa-f]{6})/)
       if (m) found[m[1]] = m[2]
     }
-    root.themeGreen = found.green || found.color2 || ""
     root.themeYellow = found.yellow || found.color3 || ""
   }
 
@@ -166,7 +169,7 @@ BarWidget {
     onFileChanged: reload()
   }
 
-  // good/over/flat/none -> a color. Used by the face and handed to the card.
+  // good/over/flat/none -> a color, for the card.
   function dirColor(dir, fallback) {
     if (dir === "good") return root.goodColor
     if (dir === "over") return root.overColor
@@ -175,8 +178,8 @@ BarWidget {
 
   readonly property color faceColor: {
     if (!root.faceTint) return root.baseFg
-    if (root.faceState === "good") return root.goodColor
-    if (root.faceState === "over") return root.overColor
+    if (root.faceState === "good") return root.barGoodColor
+    if (root.faceState === "over") return root.barOverColor
     return root.baseFg
   }
 

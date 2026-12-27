@@ -44,14 +44,16 @@ account, merchant or amount appears anywhere in this repository.*
 | On the bar | Meaning |
 |---|---|
 | Green butterfly | Spending so far is **under or on** your usual pace for this day of the month. |
-| Amber butterfly | You are **over** your usual pace. Amber, never red: it is a nudge, not an alarm. |
+| Red butterfly | You are **over** your usual pace. |
 | Neutral butterfly (the bar's own color) | **Days 1–3 of a month**, the grace period: a single charge would decide the color, so the bar waits. The card still shows every figure and says "bar color from day 4". Also shown while there is no complete month of history to compare with. |
 | Greyed butterfly | The data is **more than 3 hours old** (Monarch could not be reached). The card says how old and why. |
 | Greyed butterfly with a key | **Signed out:** Monarch refused the session (it expired, or you signed out), or you have not signed in yet. **Click it to sign in.** The card keeps the last figures while they are under 36 hours old. |
 | Broken-link glyph | **Nothing trustworthy to show:** no data yet, data older than 36 hours, or a locked keyring. Hover it to read why. |
 
-Inside the card the same two colors mark each figure: green under usual, amber over. Nothing on
-the card is ever red. "Over" needs a margin: within $25 (or 0.5 % of your usual month, if that
+Inside the card the same two colors mark each figure: green under usual, red over. They are Pupa's
+own green and red, the same on every theme, with a darker pair for light themes. Amber is only for
+warnings, such as stale data. If red and green look alike to you, the card also says it with ▲ and ▼
+and in words. "Over" needs a margin: within $25 (or 0.5 % of your usual month, if that
 is more) the card reads "≈ on a usual month's pace" and stays green.
 
 | | |
@@ -288,7 +290,7 @@ Pupa is small on purpose. The parts are meant to be pulled apart:
 - **Different questions?** `engine/monarchnow/model.py` is pure: a snapshot and a clock in,
   every string on the card out. Add a savings rate, a per-person split, a "no-spend streak".
 - **Different look?** `BarWidget.qml` and `HoverCard.qml` only paint what the engine hands
-  them. Change the glyph, the layout, the colors (but think twice before adding red).
+  them. Change the glyph, the layout, the colors (`PaceColors.js`).
 - **Different groups?** That one needs no fork at all: see *Configure*.
 
 Fork it, rename it (the plugin id lives in `manifest.json`, `BarWidget.qml` and

@@ -4,6 +4,12 @@ All notable changes to Pupa are recorded here. Versions follow [Semantic Version
 
 ## Unreleased
 
+### Changed: green under, red over
+- Spending ahead of your usual pace is now red, on the butterfly and in the card. It was amber.
+- The green and red are Pupa's own (`PaceColors.js`), the same on every theme, instead of the
+  theme's green and yellow. Light themes get a darker pair.
+- Amber is now only for warnings: stale data, a failed check.
+
 ### Signed out is its own state
 - When Monarch refuses the session (401 or 403), or there is none, the bar shows a dimmed
   butterfly with a key (`stale_auth`) instead of a tinted, grey or broken face. A click, or

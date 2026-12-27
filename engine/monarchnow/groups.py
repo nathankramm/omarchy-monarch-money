@@ -13,9 +13,9 @@ visible instead of silently miscounted.
 ORDER = ["Food", "Home & utilities", "Shopping", "Fun & travel", "Transport", "Kids & education", "Health", "Other"]
 
 # Swatches, by position in the order. Color follows the group, never its rank this month. Six
-# are Okabe-Ito steps (blue, sky blue, reddish purple, yellow) and two neutrals; orange is left
-# out because amber is a STATUS color on this card (over a usual month), as green is (under), and
-# nothing here may be red: red must never read as overspending. Two violets fill the gap.
+# are Okabe-Ito steps (blue, sky blue, reddish purple, yellow) and two neutrals. No swatch is green,
+# red or orange: green and red are STATUS colors on this card (under and over a usual month), and
+# amber is its warning color. Two violets fill the gap.
 # Checked against a dark popup surface (#1a1b26), adjacent pairs in this order: color-blind
 # separation worst 9.6 (target 8), normal vision worst 20.0 (floor 15), contrast >= 3:1 for all
 # eight. With fewer than eight groups the first ones are used.

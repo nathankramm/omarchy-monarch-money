@@ -9,9 +9,9 @@ import qs.Commons
 // arithmetic on money and builds no text. Its only sums are pixels: a normalised chart point
 // times the plot's size, a weight ratio times the bar's width.
 //
-// COLOR. GREEN means under or at a usual month and AMBER means over it; nothing is red, so
-// spending never reads as an alarm. The engine sends a direction ("good", "over", "flat",
-// "none") and `host.dirColor` turns it into the theme's green or yellow. The group swatches are
+// COLOR. GREEN means under or at a usual month and RED means over it. The engine sends a direction
+// ("good", "over", "flat", "none") and `host.dirColor` turns it into Pupa's green or red
+// (PaceColors.js). AMBER is only a warning: stale data, a failed check. The group swatches are
 // the engine's own hexes; they never carry a status.
 Item {
   id: hc
@@ -19,7 +19,7 @@ Item {
   property var doc: null                 // the engine's `card` object, or null
   property string faceState: "pending"
   property string fallbackText: ""       // shown when there is no card at all
-  property var host: null                // BarWidget: dirColor(), goodColor, overColor
+  property var host: null                // BarWidget: dirColor(), warnColor
   property color foreground: Color.foreground
   property string fontFamily: Style.font.family
   property int cardWidth: Style.space(428)   // + the popup's insets = 460 on screen
@@ -31,7 +31,7 @@ Item {
 
   readonly property color muted: Qt.darker(foreground, 1.4)
   readonly property color faint: Qt.darker(foreground, 1.9)
-  readonly property color warn: host ? host.overColor : "#d9a441"
+  readonly property color warn: host ? host.warnColor : "#d9a441"
   readonly property var hero: doc && doc.hero ? doc.hero : null
   readonly property var chart: doc && doc.chart ? doc.chart : null
   readonly property var chips: doc && doc.chips ? doc.chips : []

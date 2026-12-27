@@ -7,7 +7,7 @@
 
 # ---- The grace period -------------------------------------------------------------------------
 # In the first days of a month a single charge decides whether you are "over" or "under". On
-# days 1..pace_grace_days the butterfly on the bar stays neutral (no green, no amber); the hover
+# days 1..pace_grace_days the butterfly on the bar stays neutral (no green, no red); the hover
 # card still shows every figure. 0 turns the grace period off. Whole number, 0 to 31.
 pace_grace_days = 3
 

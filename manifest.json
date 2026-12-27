@@ -66,7 +66,7 @@
         "key": "faceTint",
         "type": "boolean",
         "label": "Tint the butterfly by pace",
-        "description": "Green at or under a usual month, amber ahead of it. Off paints it in the bar's own color; stale and broken look the same either way.",
+        "description": "Green at or under a usual month, red ahead of it. Off paints it in the bar's own color; stale and broken look the same either way.",
         "defaultValue": true
       }
     ]

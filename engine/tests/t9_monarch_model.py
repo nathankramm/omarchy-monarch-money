@@ -752,7 +752,7 @@ def check(engine_dir):
     need(model.build_doc(dict(snap_g, fetched_at=now_g.timestamp() - 40 * 3600), now_g, "")["face"]["state"] == "broken", "grace must not hide dead data")
     need(model.PACE_GRACE_DAYS == 3, "the default grace is three days")
 
-    # nothing on the card may call for red, and the only directions are the ones the painter knows
+    # the only directions are the ones the painter knows
     doc = model.build_doc(scenarios()[0][1], scenarios()[0][2], "")
     dirs = [doc["card"]["hero"]["pace_dir"], doc["card"]["chart"]["dir"]] + [c["dir"] for c in doc["card"]["chips"]] + [g["dir"] for g in doc["card"]["groups"]]
     need(set(dirs) <= {"good", "over", "flat", "none"}, "an unknown direction: %r" % sorted(set(dirs)))
@@ -918,7 +918,7 @@ MUTANTS = [
     ("baseline not capped at twelve months", "model.py", "BASELINE_MAX_MONTHS = 12", "BASELINE_MAX_MONTHS = 99"),
     ("tolerance edge: at the tolerance reads over", "model.py", "        if diff > tol:\n            pace_state = \"over\"", "        if diff >= tol:\n            pace_state = \"over\""),
     ("state decided on the unrounded figure", "model.py", "        diff = fmt.whole(spent - usual_now)\n", "        diff = spent - usual_now\n"),
-    ("over painted green, under painted amber", "model.py", '        hero["pace_dir"] = "over" if pace_state == "over" else "good"', '        hero["pace_dir"] = "good" if pace_state == "over" else "over"'),
+    ("over painted green, under painted red", "model.py", '        hero["pace_dir"] = "over" if pace_state == "over" else "good"', '        hero["pace_dir"] = "good" if pace_state == "over" else "over"'),
     ("projection subtracts the difference", "model.py", "        projection = fmt.whole(usual_month) + diff", "        projection = fmt.whole(usual_month) - diff"),
     ("chips ranked by signed value", "model.py", "                ranked.append((-abs(diff_g), index, row))", "                ranked.append((-diff_g, index, row))"),
     ("chips without a floor", "model.py", "            if abs(diff_g) >= CHIP_MIN:", "            if abs(diff_g) >= 0:"),
