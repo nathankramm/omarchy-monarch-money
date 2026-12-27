@@ -2,7 +2,10 @@
 
 All notable changes to Pupa are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## v0.3.0 (2026-12-26)
+
+Updating: `omarchy plugin update io.github.nathankramm.pupa`, then run `install.sh` again. The engine
+changed too.
 
 ### Changed: green under, red over
 - Spending ahead of your usual pace is now red, on the butterfly and in the card. It was amber.
